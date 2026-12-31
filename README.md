@@ -1,6 +1,14 @@
 # CineFlow
 
-A local movie discovery app for Indian and international cinema. React and Vite serve the UI. Express and MongoDB store the catalog, accounts, watchlists, viewing history, and admin activity. The player embeds YouTube trailers. CineFlow does not upload or host feature films.
+CineFlow is a movie discovery app for Indian and international cinema. React and Vite serve the UI. The player embeds YouTube trailers. CineFlow does not upload or host feature films.
+
+## Public demo on Vercel
+
+The [public site](https://cineflow-green-psi.vercel.app/) uses the 42 bundled titles. Vercel runs `npm run build:demo` and serves `dist`. Rewrites in `vercel.json` let visitors refresh public movie, collection and library URLs. The demo needs no API, database or credentials. External artwork and YouTube trailers still require a network connection.
+
+Watchlist and History are saved in this browser's local storage on the current site. Clearing site data removes them. If storage is blocked, changes last for the current tab session. Login and admin tools are available in the local full app.
+
+To preview the public build locally, run `npm ci`, `npm run build:demo` and `npm run preview`. Run `npm run test:demo` to check the demo without MongoDB.
 
 ## Local setup
 
@@ -34,9 +42,9 @@ Defaults work without an environment file. To customize settings, copy `.env.exa
 | `npm run dev:server` | Run the API and its sync scheduler. |
 | `npm run migrate` | Update legacy records and move saved movies to watchlists. The API also runs this at startup. |
 | `npm run seed` | Add missing demo titles and refresh automatic sample collections with live access off. Manually managed rows are preserved. |
-| `npm test` | Run integration tests against a separate temporary local MongoDB database. Email, Google and TMDB calls use test doubles. |
+| `npm test` | Run demo tests and integration tests against a separate temporary local MongoDB database. Email, Google and TMDB calls use test doubles. |
 | `npm run lint` | Run ESLint. |
-| `npm run build` | Build the frontend in `dist`. |
+| `npm run build` | Build the full API-backed frontend in `dist`. |
 
 ## UI
 

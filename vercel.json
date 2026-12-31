@@ -1,0 +1,13 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "buildCommand": "npm run build:demo",
+  "outputDirectory": "dist",
+  "rewrites": [
+    { "source": "/explore", "destination": "/index.html" },
+    { "source": "/movie/:id", "destination": "/index.html" },
+    { "source": "/collection/:key", "destination": "/index.html" },
+    { "source": "/watchlist", "destination": "/index.html" },
+    { "source": "/history", "destination": "/index.html" },
+    { "source": "/credits", "destination": "/index.html" }
+  ]
+}

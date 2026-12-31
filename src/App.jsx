@@ -1,6 +1,7 @@
 import { lazy, Suspense, useState, useEffect, useCallback, useRef } from 'react'
 import { BrowserRouter, Routes, Route, Link, useNavigate, useLocation } from 'react-router-dom'
-import { api } from './api/client'
+import { api, isDemo } from './api/client'
+import { useBrowserSession } from './useBrowserSession'
 import { CineContext } from './context'
 import AppShell from './components/AppShell'
 import AuthModal, { Account, LinkPage } from './components/AuthModal'
@@ -10,21 +11,20 @@ import { Loader, Empty } from './components/Common'
 import { Details, Explore, Library, Credits, ShelfPage } from './components/ViewPages'
 import './App.css'
 import './responsive.css'
-const Admin = lazy(() => import('./components/AdminDashboard'))
-function CineFlow() {
+
+// Keep this check at the import site so Vite omits the admin chunk from the static build.
+const Admin = import.meta.env.MODE === 'demo' ? null : lazy(() => import('./components/AdminDashboard'))
+
+function recordActivity(movie, kind) {
+  if (!movie.id.startsWith('sample-')) {
+    api('/movies/' + movie.id + '/activity', 'POST', { kind }).catch(() => {})
+  }
+}
+
+function useAccountSession(toast, setAuth) {
   const [session, setSession] = useState(null)
   const [saved, setSaved] = useState([])
-  const [auth, setAuth] = useState('')
-  const [movie, setMovie] = useState(null)
-  const [message, setMessage] = useState('')
   const navigate = useNavigate()
-  const { pathname } = useLocation()
-  const timer = useRef(0)
-  const toast = useCallback((text) => {
-    setMessage(text)
-    clearTimeout(timer.current)
-    timer.current = setTimeout(() => setMessage(''), 3400)
-  }, [])
   const user = session?.user
   useEffect(() => {
     localStorage.removeItem('cineflow_token')
@@ -60,9 +60,6 @@ function CineFlow() {
       alive = false
     }
   }, [user?.id, toast])
-  useEffect(() => {
-    window.scrollTo(0, 0)
-  }, [pathname])
   function signedIn(account) {
     setSession((s) => ({ ...s, offline: false, user: account }))
     if (user?.id !== account?.id) setSaved([])
@@ -94,24 +91,49 @@ function CineFlow() {
       toast(e.message)
     }
   }
-  const admin = pathname === '/admin' || pathname.startsWith('/admin/')
-  const context = {
+  return {
     ...session,
+    ready: Boolean(session),
     user,
     saved: user ? saved : [],
     signedIn,
     logout,
     toggle,
+    recordActivity,
+    auth: setAuth,
+  }
+}
+
+const useSession = isDemo ? useBrowserSession : useAccountSession
+
+function CineFlow() {
+  const [auth, setAuth] = useState('')
+  const [movie, setMovie] = useState(null)
+  const [message, setMessage] = useState('')
+  const { pathname } = useLocation()
+  const timer = useRef(0)
+  const toast = useCallback((text) => {
+    setMessage(text)
+    clearTimeout(timer.current)
+    timer.current = setTimeout(() => setMessage(''), 3400)
+  }, [])
+  const session = useSession(toast, setAuth)
+  const { user } = session
+  useEffect(() => {
+    window.scrollTo(0, 0)
+  }, [pathname])
+  const admin = !isDemo && (pathname === '/admin' || pathname.startsWith('/admin/'))
+  const context = {
+    ...session,
     toast,
     watch: setMovie,
-    auth: setAuth,
     modal: Boolean(movie || auth),
   }
   return (
     <CineContext.Provider value={context}>
       {admin ? (
         <Suspense fallback={<Loader />}>
-          {!session ? (
+          {!session.ready ? (
             <Loader />
           ) : !user ? (
             <LinkPage mode="login" />
@@ -133,9 +155,13 @@ function CineFlow() {
             <Route path="/history" element={<Library history />} />
             <Route path="/movie/:id" element={<Details />} />
             <Route path="/credits" element={<Credits />} />
-            <Route path="/account" element={<Account />} />
-            <Route path="/verify" element={<LinkPage mode="verify" />} />
-            <Route path="/reset" element={<LinkPage mode="reset" />} />
+            {!isDemo && (
+              <>
+                <Route path="/account" element={<Account />} />
+                <Route path="/verify" element={<LinkPage mode="verify" />} />
+                <Route path="/reset" element={<LinkPage mode="reset" />} />
+              </>
+            )}
             <Route
               path="*"
               element={
@@ -147,7 +173,7 @@ function CineFlow() {
           </Routes>
         </AppShell>
       )}
-      {auth && <AuthModal mode={auth} onClose={() => setAuth('')} />}
+      {!isDemo && auth && <AuthModal mode={auth} onClose={() => setAuth('')} />}
       {movie && <PlayerModal movie={movie} onClose={() => setMovie(null)} />}
       {message && (
         <div className="toast" role="status">

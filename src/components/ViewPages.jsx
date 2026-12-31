@@ -1,7 +1,7 @@
 import { useEffect, useState, useRef } from 'react'
 import { Link, useParams, useSearchParams } from 'react-router-dom'
 import { Play, Search, ExternalLink, Trash2, ChevronLeft, Film } from 'lucide-react'
-import { api, useData } from '../api/client'
+import { api, isDemo, useData } from '../api/client'
 import { languages } from '../data/movies'
 import { useCine } from '../context'
 import { Save, Art, Rating, Card, Pager, Empty, Loader } from './Common'
@@ -89,7 +89,7 @@ export function Explore() {
             <Grid movies={items} />
           )}
           <Pager
-            page={Number(params.get('page') || 1)}
+            page={data.page || Number(params.get('page') || 1)}
             total={data.total}
             more={data.more}
             onPage={(n) => select('page', n)}
@@ -112,11 +112,13 @@ export function ShelfPage() {
   )
 }
 export function Library({ history = false }) {
-  const { user, saved, auth, toast } = useCine()
+  const { user, saved, recent, clearHistory, auth, toast } = useCine()
   const [revision, setRev] = useState(0)
   const { data, error } = useData(user && history ? '/history' : '', revision)
+  const items = history ? (isDemo ? recent : data?.movies) : saved
   async function clear() {
     if (!confirm('Clear your recently viewed movies?')) return
+    if (isDemo) return clearHistory()
     try {
       await api('/history', 'DELETE')
       setRev((n) => n + 1)
@@ -129,14 +131,14 @@ export function Library({ history = false }) {
     <div className="page">
       <div className="shelf-head">
         <h1>{title}</h1>
-        {user && history && data?.movies.length > 0 && (
+        {history && items?.length > 0 && (
           <button className="link" onClick={clear}>
             <Trash2 size={16} />
             Clear history
           </button>
         )}
       </div>
-      {!user ? (
+      {!isDemo && !user ? (
         <Empty title="Sign in to access your library">
           <button className="btn primary" onClick={() => auth('login')}>
             Sign in
@@ -144,29 +146,32 @@ export function Library({ history = false }) {
         </Empty>
       ) : error ? (
         <Empty title={error} />
-      ) : history && !data ? (
+      ) : !items ? (
         <Loader />
       ) : (
-        <Grid movies={history ? data.movies : saved} />
+        <>
+          {isDemo && <p className="small library-note">Saved only in this browser.</p>}
+          <Grid movies={items} />
+        </>
       )}
     </div>
   )
 }
 export function Details() {
   const { id } = useParams()
-  const { watch } = useCine()
+  const { watch, recordActivity } = useCine()
   const { data, error } = useData('/movies/' + id)
   const movie = data?.movie
   const logged = useRef(null)
   useEffect(() => {
-    if (movie && !movie.id.startsWith('sample-') && logged.current !== id) {
+    if (movie && logged.current !== id) {
       logged.current = id
-      api('/movies/' + id + '/activity', 'POST', { kind: 'view' }).catch(() => {})
+      recordActivity(movie, 'view')
     }
-  }, [movie, id])
-  if (error)
+  }, [movie, id, recordActivity])
+  if (error || (isDemo && !movie))
     return (
-      <Empty title={error}>
+      <Empty title={error || 'Movie unavailable.'}>
         <Link to="/explore">Browse movies</Link>
       </Empty>
     )

@@ -9,10 +9,12 @@
     "dev:server": "node server/server.js",
     "dev:full": "concurrently npm:dev:mail npm:dev:server npm:dev:client",
     "build": "vite build",
+    "build:demo": "vite build --mode demo",
     "lint": "eslint .",
     "preview": "vite preview",
     "seed": "node server/seed.js",
-    "test": "node --test --test-concurrency=1 server/tests/*.test.js",
+    "test": "node --test --test-concurrency=1 server/tests/*.test.js tests/*.test.js",
+    "test:demo": "node --test tests/demo.test.js",
     "migrate": "node server/seed.js --migrate",
     "dev:mail": "node server/mailpit.js"
   },

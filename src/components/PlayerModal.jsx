@@ -1,6 +1,6 @@
 import { useRef, useEffect } from 'react'
 import { ExternalLink } from 'lucide-react'
-import { api } from '../api/client'
+import { useCine } from '../context'
 import { Dialog } from './Common'
 let playerReady
 function loadPlayer() {
@@ -19,6 +19,7 @@ function loadPlayer() {
   return playerReady
 }
 export default function PlayerModal({ movie, onClose }) {
+  const { recordActivity } = useCine()
   const frame = useRef(null)
   const id = movie.trailerUrl?.match(/youtube\.com\/embed\/([\w-]{11})/)?.[1]
   useEffect(() => {
@@ -32,9 +33,9 @@ export default function PlayerModal({ movie, onClose }) {
         player = new YT.Player(frame.current, {
           events: {
             onStateChange: (event) => {
-              if (event.data === 1 && !logged && !movie.id.startsWith('sample-')) {
+              if (event.data === 1 && !logged) {
                 logged = true
-                api('/movies/' + movie.id + '/activity', 'POST', { kind: 'trailer' }).catch(() => {})
+                recordActivity(movie, 'trailer')
               }
             },
           },
@@ -45,26 +46,13 @@ export default function PlayerModal({ movie, onClose }) {
       stopped = true
       player?.stopVideo?.()
     }
-  }, [movie, id])
+  }, [movie, id, recordActivity])
   return (
     <Dialog title={movie.title} onClose={onClose} variant="player">
       <div className="eyebrow">Official trailer</div>
-      <h2>{movie.title}</h2>
-      {id ? (
-        <>
-          <iframe
-            ref={frame}
-            title={movie.title + ' trailer'}
-            src={
-              'https://www.youtube.com/embed/' +
-              id +
-              '?enablejsapi=1&rel=0&autoplay=1&origin=' +
-              encodeURIComponent(location.origin)
-            }
-            referrerPolicy="strict-origin-when-cross-origin"
-            allow="autoplay; encrypted-media; picture-in-picture; fullscreen"
-            allowFullScreen
-          />
+      <div className="player-heading">
+        <h2>{movie.title}</h2>
+        {id && (
           <a
             className="link"
             href={'https://www.youtube.com/watch?v=' + id}
@@ -73,7 +61,22 @@ export default function PlayerModal({ movie, onClose }) {
           >
             Open on YouTube <ExternalLink size={14} />
           </a>
-        </>
+        )}
+      </div>
+      {id ? (
+        <iframe
+          ref={frame}
+          title={movie.title + ' trailer'}
+          src={
+            'https://www.youtube.com/embed/' +
+            id +
+            '?enablejsapi=1&rel=0&autoplay=1&origin=' +
+            encodeURIComponent(location.origin)
+          }
+          referrerPolicy="strict-origin-when-cross-origin"
+          allow="autoplay; encrypted-media; picture-in-picture; fullscreen"
+          allowFullScreen
+        />
       ) : (
         <p>Trailer unavailable</p>
       )}

@@ -598,6 +598,9 @@ footer .brand img {
   color: var(--muted);
   text-align: center;
 }
+.library-note {
+  margin: -14px 0 22px;
+}
 .empty {
   min-height: 50vh;
   padding: 20px;
@@ -786,8 +789,20 @@ dialog h2 {
 .player {
   width: min(94vw, 1024px);
 }
-.player h2 {
-  margin-top: 10px;
+.player-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px 24px;
+  margin: 12px 0 18px;
+}
+.player-heading h2 {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.player-heading .link {
+  white-space: nowrap;
 }
 .player iframe {
   border-radius: 16px;
@@ -796,7 +811,6 @@ dialog h2 {
   background: black;
   width: 100%;
   aspect-ratio: 16/9;
-  margin-bottom: 14px;
 }
 @keyframes rise {
   from {

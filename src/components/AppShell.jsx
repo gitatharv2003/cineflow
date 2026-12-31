@@ -3,6 +3,7 @@ import { House, Compass, Bookmark, History, Search, UserRound, Shield, X } from 
 import { useEffect, useRef, useState } from 'react'
 import { Brand } from './Common'
 import { useCine } from '../context'
+import { isDemo } from '../api/client'
 const links = [
   ['/', 'Home', House],
   ['/explore', 'Explore', Compass],
@@ -77,24 +78,25 @@ export default function AppShell({ children }) {
           >
             <Search />
           </button>
-          {user?.role === 'admin' && (
+          {!isDemo && user?.role === 'admin' && (
             <Link className="icon" to="/admin" title="Admin console" aria-label="Admin console">
               <Shield />
             </Link>
           )}
-          {user ? (
-            <Link to="/account" title="Account settings" className="avatar">
-              {user.name[0].toUpperCase()}
-            </Link>
-          ) : (
-            <button className="btn primary login" onClick={() => auth('login')}>
-              <UserRound size={17} />
-              Sign in
-            </button>
-          )}
+          {!isDemo &&
+            (user ? (
+              <Link to="/account" title="Account settings" className="avatar">
+                {user.name[0].toUpperCase()}
+              </Link>
+            ) : (
+              <button className="btn primary login" onClick={() => auth('login')}>
+                <UserRound size={17} />
+                Sign in
+              </button>
+            ))}
         </div>
       </header>
-      {offline && (
+      {!isDemo && offline && (
         <div className="notice">
           Offline preview · Showing sample titles. Sign-in requires the local server.
         </div>
@@ -107,10 +109,12 @@ export default function AppShell({ children }) {
       </footer>
       <nav className="bottom-nav">
         {nav}
-        <NavLink to="/account">
-          <UserRound size={20} />
-          Account
-        </NavLink>
+        {!isDemo && (
+          <NavLink to="/account">
+            <UserRound size={20} />
+            Account
+          </NavLink>
+        )}
       </nav>
     </>
   )
