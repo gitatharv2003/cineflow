@@ -1,144 +1,262 @@
-import { FaCircleDown, FaCompass, FaGear, FaHeart, FaRegClock, FaUser } from 'react-icons/fa6'
-import LibrarySection from './LibrarySection'
-import MovieCard from './MovieCard'
-import WatchlistPanel from './WatchlistPanel'
-
-function PageHeader({ icon, eyebrow, title, children }) {
-  return (
-    <div className="glass-panel mb-6 rounded-[2rem] p-5">
-      <p className="flex items-center gap-2 text-sm font-bold text-amber-300">
-        {icon}
-        {eyebrow}
-      </p>
-      <h2 className="mt-1 text-3xl font-black">{title}</h2>
-      {children && <p className="mt-3 max-w-2xl text-sm leading-6 text-white/65">{children}</p>}
-    </div>
-  )
-}
-
-function MovieGrid({ movies, watchlist, onPlay, onSave }) {
-  if (movies.length === 0) {
-    return (
-      <div className="glass-panel rounded-[2rem] p-10 text-center">
-        <p className="text-xl font-black">Nothing here yet</p>
-        <p className="mt-2 text-sm text-white/60">Movies will appear here once there is something to show.</p>
-      </div>
-    )
-  }
-
-  return (
-    <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+import { useEffect, useState, useRef } from 'react'
+import { Link, useParams, useSearchParams } from 'react-router-dom'
+import { Play, Search, ExternalLink, Trash2, ChevronLeft, Film } from 'lucide-react'
+import { api, useData } from '../api/client'
+import { languages } from '../data/movies'
+import { useCine } from '../context'
+import { Save, Art, Rating, Card, Pager, Empty, Loader } from './Common'
+function Grid({ movies }) {
+  return movies?.length ? (
+    <div className="movie-grid">
       {movies.map((movie) => (
-        <MovieCard
-          key={movie.id}
-          movie={movie}
-          isSaved={watchlist.includes(movie.id)}
-          onPlay={() => onPlay(movie)}
-          onSave={() => onSave(movie.id)}
-        />
+        <Card key={movie.id} movie={movie} />
       ))}
     </div>
+  ) : (
+    <Empty title="No movies here yet">
+      <Link to="/explore">Explore the catalog</Link>
+    </Empty>
   )
 }
-
-export function DiscoverPage({
-  categories,
-  activeCategory,
-  setActiveCategory,
-  movies,
-  watchlist,
-  onPlay,
-  onSave,
-}) {
+export function Explore() {
+  const [params, set] = useSearchParams()
+  const query = params.toString()
+  const [request, setRequest] = useState(query)
+  const { data, error } = useData('/movies/search?' + request)
+  useEffect(() => {
+    if (request === query) return
+    const delay = params.get('search') === new URLSearchParams(request).get('search') ? 0 : 250
+    const timer = setTimeout(() => setRequest(query), delay)
+    return () => clearTimeout(timer)
+  }, [params, query, request])
+  function select(key, value) {
+    const next = new URLSearchParams(params)
+    next.delete('page')
+    if (value) next.set(key, value)
+    else next.delete(key)
+    set(next, { replace: key === 'search' })
+  }
+  const items = data ? [...data.movies, ...(data.remote || [])] : []
   return (
-    <>
-      <PageHeader icon={<FaCompass />} eyebrow="Discover" title="Explore the catalog">
-        Browse every movie by genre and use the search bar above to narrow the list instantly.
-      </PageHeader>
-
-      <LibrarySection
-        categories={categories}
-        activeCategory={activeCategory}
-        setActiveCategory={setActiveCategory}
-        movies={movies}
-        watchlist={watchlist}
-        onPlay={onPlay}
-        onSave={onSave}
-      />
-    </>
-  )
-}
-
-export function FavoritesPage({ savedMovies, watchlist, onPlay, onSave }) {
-  return (
-    <>
-      <PageHeader icon={<FaHeart />} eyebrow="Favorites" title="Your saved movies">
-        This page shows the movies you saved to your personal watchlist.
-      </PageHeader>
-      <MovieGrid movies={savedMovies} watchlist={watchlist} onPlay={onPlay} onSave={onSave} />
-    </>
-  )
-}
-
-export function DownloadsPage({ movies, watchlist, onPlay, onSave }) {
-  const downloadableMovies = movies.filter((movie) => movie.quality === '4K' || movie.quality === 'HD')
-
-  return (
-    <>
-      <PageHeader icon={<FaCircleDown />} eyebrow="Downloads" title="Offline-ready picks">
-        In this version, downloads are represented as a managed list. Admins can later connect real downloadable files.
-      </PageHeader>
-      <MovieGrid movies={downloadableMovies} watchlist={watchlist} onPlay={onPlay} onSave={onSave} />
-    </>
-  )
-}
-
-export function HistoryPage({ history, watchlist, onPlay, onSave }) {
-  return (
-    <>
-      <PageHeader icon={<FaRegClock />} eyebrow="History" title="Recently watched">
-        Every movie you open from Watch Now appears here during this session.
-      </PageHeader>
-      <MovieGrid movies={history} watchlist={watchlist} onPlay={onPlay} onSave={onSave} />
-    </>
-  )
-}
-
-export function SettingsPage({ user, onAuthClick, onLogout, watchlist, onPlay }) {
-  return (
-    <>
-      <PageHeader icon={<FaGear />} eyebrow="Settings" title="Account and app settings">
-        Manage your session and review the current app configuration.
-      </PageHeader>
-
-      <div className="grid gap-6 xl:grid-cols-[1fr_340px]">
-        <section className="glass-panel rounded-[2rem] p-5">
-          <div className="mb-6 flex items-center gap-4">
-            <span className="grid h-16 w-16 place-items-center rounded-3xl bg-amber-400 text-2xl text-black">
-              <FaUser />
-            </span>
-            <div>
-              <p className="text-sm font-bold text-white/55">Signed in as</p>
-              <h3 className="text-2xl font-black">{user ? user.name : 'Guest user'}</h3>
-              <p className="text-sm font-bold text-amber-300">{user ? `${user.email} / ${user.role}` : 'Login to save movies'}</p>
-            </div>
-          </div>
-
-          <div className="grid gap-3 sm:grid-cols-2">
-            <button
-              className="rounded-full bg-amber-400 px-5 py-3 font-black text-black"
-              onClick={user ? onLogout : onAuthClick}
-            >
-              {user ? 'Logout' : 'Login or register'}
-            </button>
-            <button className="rounded-full bg-white px-5 py-3 font-black text-black">
-              Backend: API enabled
-            </button>
-          </div>
-        </section>
-
-        <WatchlistPanel savedMovies={watchlist} onPlay={onPlay} />
+    <div className="page">
+      <h1>Explore</h1>
+      <div className="filters">
+        <label className="search-box">
+          <Search />
+          <input
+            maxLength={100}
+            type="search"
+            placeholder="Find a movie"
+            aria-label="Find a movie"
+            value={params.get('search') || ''}
+            onChange={(e) => select('search', e.target.value)}
+          />
+        </label>
+        {Object.entries({
+          genre: data?.genres,
+          language: data?.languages,
+          year: data?.years,
+          rating: [9, 8, 7, 6, 5],
+        }).map(([key, opts]) => (
+          <select
+            aria-label={key}
+            key={key}
+            value={params.get(key) || ''}
+            onChange={(e) => select(key, e.target.value)}
+          >
+            <option value="">All {key === 'language' ? 'languages' : key + 's'}</option>
+            {(opts || [params.get(key)]).filter(Boolean).map((s) => (
+              <option key={s} value={s}>
+                {key === 'rating' ? s + '+ stars' : languages[s] || s}
+              </option>
+            ))}
+          </select>
+        ))}
+        <button className="link" onClick={() => set({})}>
+          Reset
+        </button>
       </div>
-    </>
+      {error ? (
+        <Empty title={error} />
+      ) : !data ? (
+        <Loader />
+      ) : (
+        <>
+          {data.warning && <p>{data.warning}</p>}
+          {!items.length ? (
+            <Empty title="No matches">Try another title or remove a filter.</Empty>
+          ) : (
+            <Grid movies={items} />
+          )}
+          <Pager
+            page={Number(params.get('page') || 1)}
+            total={data.total}
+            more={data.more}
+            onPage={(n) => select('page', n)}
+          />
+        </>
+      )}
+    </div>
+  )
+}
+export function ShelfPage() {
+  const { key } = useParams()
+  const { data, error } = useData('/movies/home')
+  const row = data?.rows?.find((r) => r.key === key)
+  if (!data && !error) return <Loader />
+  return (
+    <div className="page">
+      <h1>{row?.title || 'Collection unavailable'}</h1>
+      <Grid movies={row?.items} />
+    </div>
+  )
+}
+export function Library({ history = false }) {
+  const { user, saved, auth, toast } = useCine()
+  const [revision, setRev] = useState(0)
+  const { data, error } = useData(user && history ? '/history' : '', revision)
+  async function clear() {
+    if (!confirm('Clear your recently viewed movies?')) return
+    try {
+      await api('/history', 'DELETE')
+      setRev((n) => n + 1)
+    } catch (e) {
+      toast(e.message)
+    }
+  }
+  const title = history ? 'Recently viewed' : 'My Watchlist'
+  return (
+    <div className="page">
+      <div className="shelf-head">
+        <h1>{title}</h1>
+        {user && history && data?.movies.length > 0 && (
+          <button className="link" onClick={clear}>
+            <Trash2 size={16} />
+            Clear history
+          </button>
+        )}
+      </div>
+      {!user ? (
+        <Empty title="Sign in to access your library">
+          <button className="btn primary" onClick={() => auth('login')}>
+            Sign in
+          </button>
+        </Empty>
+      ) : error ? (
+        <Empty title={error} />
+      ) : history && !data ? (
+        <Loader />
+      ) : (
+        <Grid movies={history ? data.movies : saved} />
+      )}
+    </div>
+  )
+}
+export function Details() {
+  const { id } = useParams()
+  const { watch } = useCine()
+  const { data, error } = useData('/movies/' + id)
+  const movie = data?.movie
+  const logged = useRef(null)
+  useEffect(() => {
+    if (movie && !movie.id.startsWith('sample-') && logged.current !== id) {
+      logged.current = id
+      api('/movies/' + id + '/activity', 'POST', { kind: 'view' }).catch(() => {})
+    }
+  }, [movie, id])
+  if (error)
+    return (
+      <Empty title={error}>
+        <Link to="/explore">Browse movies</Link>
+      </Empty>
+    )
+  if (!movie) return <Loader />
+  const labels = { flatrate: 'Subscription', free: 'Free', ads: 'With ads', rent: 'Rent', buy: 'Buy' }
+  return (
+    <div className="details page">
+      <Art movie={movie} wide className="ambience" />
+      <Link className="link" to="/explore">
+        <ChevronLeft size={16} />
+        Explore
+      </Link>
+      <div className="detail-grid">
+        <Art movie={movie} eager className="detail-poster" />
+        <div>
+          <div className="eyebrow">
+            <Film size={16} />
+            Movie details
+          </div>
+          <h1>{movie.title}</h1>
+          <div className="meta">
+            <Rating movie={movie} />
+            <span>{movie.year}</span>
+            {movie.runtime && <span>{movie.runtime}</span>}
+            <span>{languages[movie.language] || movie.language}</span>
+            {movie.genres?.map((g) => (
+              <b key={g}>{g}</b>
+            ))}
+          </div>
+          <p>{movie.description || 'No synopsis is available yet.'}</p>
+          <div className="actions">
+            {movie.trailerUrl ? (
+              <button className="btn primary" onClick={() => watch(movie)}>
+                <Play fill="currentColor" size={17} />
+                Watch trailer
+              </button>
+            ) : (
+              <span className="small">Trailer unavailable</span>
+            )}
+            <Save movie={movie} label />
+          </div>
+          {movie.cast?.length > 0 && (
+            <>
+              <h3>Cast</h3>
+              <p>{movie.cast.join(' · ')}</p>
+            </>
+          )}
+          <h3>Where to watch in India</h3>
+          {movie.providers?.length ? (
+            <>
+              <div className="providers">
+                {movie.providers.map((p) => (
+                  <span key={p.name + p.type}>
+                    {p.name} · {labels[p.type]}
+                  </span>
+                ))}
+              </div>
+              {movie.watchUrl && (
+                <a className="link" href={movie.watchUrl} target="_blank" rel="noreferrer">
+                  View options on TMDB <ExternalLink size={15} />
+                </a>
+              )}
+              <p className="small">Availability data by JustWatch</p>
+            </>
+          ) : (
+            <p className="small">
+              {movie.source === 'demo'
+                ? 'OTT listings are unavailable for this sample title.'
+                : 'No Indian streaming options have been reported.'}
+            </p>
+          )}
+        </div>
+      </div>
+    </div>
+  )
+}
+export function Credits() {
+  return (
+    <div className="page prose">
+      <h1>Credits</h1>
+      <h2>Movie data and artwork</h2>
+      <a className="tmdb" href="https://www.themoviedb.org">
+        <img alt="TMDB" src="/tmdb.svg" />
+      </a>
+      <p>This product uses the TMDB API but is not endorsed or certified by TMDB.</p>
+      <p>
+        Streaming availability for India is provided by{' '}
+        <a href="https://www.justwatch.com/in">JustWatch</a>. Trailers are embedded from YouTube. Local
+        sample selections are curated, and their ratings are illustrative.
+      </p>
+    </div>
   )
 }

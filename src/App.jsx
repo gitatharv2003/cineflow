@@ -1,254 +1,166 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
-import { apiFetch, clearToken, getToken } from './api/client'
-import './App.css'
-import AdminDashboard from './components/AdminDashboard'
+import { lazy, Suspense, useState, useEffect, useCallback, useRef } from 'react'
+import { BrowserRouter, Routes, Route, Link, useNavigate, useLocation } from 'react-router-dom'
+import { api } from './api/client'
+import { CineContext } from './context'
 import AppShell from './components/AppShell'
-import AuthModal from './components/AuthModal'
-import HeroSection from './components/HeroSection'
-import LibrarySection from './components/LibrarySection'
+import AuthModal, { Account, LinkPage } from './components/AuthModal'
 import PlayerModal from './components/PlayerModal'
-import StatsBar from './components/StatsBar'
-import {
-  DiscoverPage,
-  DownloadsPage,
-  FavoritesPage,
-  HistoryPage,
-  SettingsPage,
-} from './components/ViewPages'
-import WatchlistPanel from './components/WatchlistPanel'
-import { movies as fallbackMovies } from './data/movies'
-
-function App() {
-  const [activeCategory, setActiveCategory] = useState('All')
-  const [searchText, setSearchText] = useState('')
-  const [movies, setMovies] = useState([])
-  const [watchlist, setWatchlist] = useState([])
-  const [selectedMovie, setSelectedMovie] = useState(null)
-  const [user, setUser] = useState(null)
-  const [isAuthOpen, setIsAuthOpen] = useState(false)
-  const [currentView, setCurrentView] = useState('home')
-  const [viewHistory, setViewHistory] = useState([])
-  const [statusMessage, setStatusMessage] = useState('')
-
-  const loadMovies = useCallback(async () => {
-    try {
-      const data = await apiFetch('/movies')
-      setMovies(data.movies)
-      setStatusMessage('')
-    } catch {
-      setMovies(fallbackMovies)
-      setStatusMessage('Backend is offline, showing local demo movies.')
-    }
+import Home from './components/Home'
+import { Loader, Empty } from './components/Common'
+import { Details, Explore, Library, Credits, ShelfPage } from './components/ViewPages'
+import './App.css'
+import './responsive.css'
+const Admin = lazy(() => import('./components/AdminDashboard'))
+function CineFlow() {
+  const [session, setSession] = useState(null)
+  const [saved, setSaved] = useState([])
+  const [auth, setAuth] = useState('')
+  const [movie, setMovie] = useState(null)
+  const [message, setMessage] = useState('')
+  const navigate = useNavigate()
+  const { pathname } = useLocation()
+  const timer = useRef(0)
+  const toast = useCallback((text) => {
+    setMessage(text)
+    clearTimeout(timer.current)
+    timer.current = setTimeout(() => setMessage(''), 3400)
   }, [])
-
-  const loadWatchlist = useCallback(async () => {
-    if (!getToken()) {
-      setWatchlist([])
-      return
-    }
-
-    try {
-      const data = await apiFetch('/watchlist')
-      setWatchlist(data.watchlist)
-    } catch {
-      setWatchlist([])
-    }
-  }, [])
-
+  const user = session?.user
   useEffect(() => {
-    loadMovies()
-
-    if (getToken()) {
-      apiFetch('/auth/me')
+    localStorage.removeItem('cineflow_token')
+    let alive = true
+    const refresh = () =>
+      api('/auth/me')
         .then((data) => {
-          setUser(data.user)
-          loadWatchlist()
+          if (alive) setSession(data)
         })
         .catch(() => {
-          clearToken()
-          setUser(null)
+          if (alive) setSession({ offline: true })
         })
+    refresh()
+    window.addEventListener('online', refresh)
+    const t = setInterval(() => {
+      if (!document.hidden) refresh()
+    }, 30000)
+    return () => {
+      alive = false
+      clearInterval(t)
+      window.removeEventListener('online', refresh)
     }
-  }, [loadMovies, loadWatchlist])
-
-  const categories = useMemo(() => {
-    const movieGenres = movies.map((movie) => movie.genre)
-    return ['All', ...new Set(movieGenres)]
-  }, [movies])
-
-  const filteredMovies = useMemo(() => {
-    return movies.filter((movie) => {
-      const matchesCategory = activeCategory === 'All' || movie.genre === activeCategory
-      const matchesSearch = movie.title.toLowerCase().includes(searchText.toLowerCase())
-      return matchesCategory && matchesSearch
-    })
-  }, [activeCategory, movies, searchText])
-
-  const watchlistIds = watchlist.map((movie) => movie.id)
-  const featuredMovie = movies[0]
-
-  async function toggleWatchlist(movieId) {
+  }, [])
+  useEffect(() => {
+    let alive = true
+    if (user?.id)
+      api('/watchlist')
+        .then((data) => {
+          if (alive) setSaved(data.movies)
+        })
+        .catch((e) => toast(e.message))
+    return () => {
+      alive = false
+    }
+  }, [user?.id, toast])
+  useEffect(() => {
+    window.scrollTo(0, 0)
+  }, [pathname])
+  function signedIn(account) {
+    setSession((s) => ({ ...s, offline: false, user: account }))
+    if (user?.id !== account?.id) setSaved([])
+  }
+  async function logout(all) {
+    try {
+      await api(all ? '/auth/logout-all' : '/auth/logout', 'POST')
+      signedIn(null)
+      navigate('/')
+    } catch (e) {
+      toast(e.message)
+    }
+  }
+  async function toggle(item) {
     if (!user) {
-      setIsAuthOpen(true)
+      setAuth('login')
       return
     }
-
-    const isSaved = watchlistIds.includes(movieId)
-
+    const current = saved.find((m) => m.id === item.id || (m.tmdbId && m.tmdbId === item.tmdbId))
     try {
-      const data = await apiFetch(`/watchlist/${movieId}`, {
-        method: isSaved ? 'DELETE' : 'POST',
-      })
-      setWatchlist(data.watchlist)
-    } catch (err) {
-      setStatusMessage(err.message)
+      const data = await api('/watchlist/' + (current?.id || item.id), current ? 'DELETE' : 'POST')
+      setSaved(data.movies)
+      toast(current ? 'Removed from watchlist' : 'Added to watchlist')
+    } catch (e) {
+      if (e.status === 401) {
+        signedIn(null)
+        setAuth('login')
+      }
+      toast(e.message)
     }
   }
-
-  function handleAuth(authUser) {
-    setUser(authUser)
-    loadWatchlist()
+  const admin = pathname === '/admin' || pathname.startsWith('/admin/')
+  const context = {
+    ...session,
+    user,
+    saved: user ? saved : [],
+    signedIn,
+    logout,
+    toggle,
+    toast,
+    watch: setMovie,
+    auth: setAuth,
+    modal: Boolean(movie || auth),
   }
-
-  function handleLogout() {
-    clearToken()
-    setUser(null)
-    setWatchlist([])
-    setCurrentView('home')
-  }
-
-  async function refreshAdminData() {
-    await loadMovies()
-    await loadWatchlist()
-  }
-
-  function openMovie(movie) {
-    setSelectedMovie(movie)
-    setViewHistory((currentHistory) => [
-      movie,
-      ...currentHistory.filter((item) => item.id !== movie.id),
-    ].slice(0, 8))
-  }
-
-  function renderCurrentView() {
-    if (currentView === 'admin' && user?.role === 'admin') {
-      return <AdminDashboard movies={movies} onMoviesChanged={refreshAdminData} />
-    }
-
-    if (currentView === 'discover') {
-      return (
-        <DiscoverPage
-          categories={categories}
-          activeCategory={activeCategory}
-          setActiveCategory={setActiveCategory}
-          movies={filteredMovies}
-          watchlist={watchlistIds}
-          onPlay={openMovie}
-          onSave={toggleWatchlist}
-        />
-      )
-    }
-
-    if (currentView === 'favorites') {
-      return (
-        <FavoritesPage
-          savedMovies={watchlist}
-          watchlist={watchlistIds}
-          onPlay={openMovie}
-          onSave={toggleWatchlist}
-        />
-      )
-    }
-
-    if (currentView === 'downloads') {
-      return (
-        <DownloadsPage
-          movies={filteredMovies}
-          watchlist={watchlistIds}
-          onPlay={openMovie}
-          onSave={toggleWatchlist}
-        />
-      )
-    }
-
-    if (currentView === 'history') {
-      return (
-        <HistoryPage
-          history={viewHistory}
-          watchlist={watchlistIds}
-          onPlay={openMovie}
-          onSave={toggleWatchlist}
-        />
-      )
-    }
-
-    if (currentView === 'settings') {
-      return (
-        <SettingsPage
-          user={user}
-          watchlist={watchlist}
-          onPlay={openMovie}
-          onAuthClick={() => setIsAuthOpen(true)}
-          onLogout={handleLogout}
-        />
-      )
-    }
-
-    return (
-      <>
-        {featuredMovie && (
-          <HeroSection
-            movie={featuredMovie}
-            isSaved={watchlistIds.includes(featuredMovie.id)}
-            onPlay={() => openMovie(featuredMovie)}
-            onSave={() => toggleWatchlist(featuredMovie.id)}
-          />
-        )}
-
-        <StatsBar movies={movies} watchlistCount={watchlist.length} />
-
-        <div className="grid gap-6 xl:grid-cols-[1fr_340px]">
-          <LibrarySection
-            categories={categories}
-            activeCategory={activeCategory}
-            setActiveCategory={setActiveCategory}
-            movies={filteredMovies}
-            watchlist={watchlistIds}
-            onPlay={openMovie}
-            onSave={toggleWatchlist}
-          />
-
-          <WatchlistPanel savedMovies={watchlist} onPlay={openMovie} />
-        </div>
-      </>
-    )
-  }
-
   return (
-    <AppShell
-      searchText={searchText}
-      setSearchText={setSearchText}
-      user={user}
-      currentView={currentView}
-      setCurrentView={setCurrentView}
-      onAuthClick={() => setIsAuthOpen(true)}
-      onLogout={handleLogout}
-    >
-      {statusMessage && (
-        <p className="mb-5 rounded-3xl bg-amber-400/15 px-5 py-3 text-sm font-bold text-amber-100">
-          {statusMessage}
-        </p>
+    <CineContext.Provider value={context}>
+      {admin ? (
+        <Suspense fallback={<Loader />}>
+          {!session ? (
+            <Loader />
+          ) : !user ? (
+            <LinkPage mode="login" />
+          ) : user.role === 'admin' ? (
+            <Admin />
+          ) : (
+            <Empty title="Admin access required">
+              <Link to="/">Go home</Link>
+            </Empty>
+          )}
+        </Suspense>
+      ) : (
+        <AppShell>
+          <Routes>
+            <Route path="/" element={<Home />} />
+            <Route path="/explore" element={<Explore />} />
+            <Route path="/collection/:key" element={<ShelfPage />} />
+            <Route path="/watchlist" element={<Library />} />
+            <Route path="/history" element={<Library history />} />
+            <Route path="/movie/:id" element={<Details />} />
+            <Route path="/credits" element={<Credits />} />
+            <Route path="/account" element={<Account />} />
+            <Route path="/verify" element={<LinkPage mode="verify" />} />
+            <Route path="/reset" element={<LinkPage mode="reset" />} />
+            <Route
+              path="*"
+              element={
+                <Empty title="Page not found">
+                  <Link to="/">Go home</Link>
+                </Empty>
+              }
+            />
+          </Routes>
+        </AppShell>
       )}
-
-      {renderCurrentView()}
-
-      {isAuthOpen && <AuthModal onClose={() => setIsAuthOpen(false)} onAuth={handleAuth} />}
-
-      {selectedMovie && (
-        <PlayerModal movie={selectedMovie} onClose={() => setSelectedMovie(null)} />
+      {auth && <AuthModal mode={auth} onClose={() => setAuth('')} />}
+      {movie && <PlayerModal movie={movie} onClose={() => setMovie(null)} />}
+      {message && (
+        <div className="toast" role="status">
+          {message}
+        </div>
       )}
-    </AppShell>
+    </CineContext.Provider>
   )
 }
-
-export default App
+export default function App() {
+  return (
+    <BrowserRouter>
+      <CineFlow />
+    </BrowserRouter>
+  )
+}

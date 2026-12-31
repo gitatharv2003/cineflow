@@ -1,105 +1,226 @@
-import { useState } from 'react'
-import { FaArrowRight, FaXmark } from 'react-icons/fa6'
-import { apiFetch, setToken } from '../api/client'
-
-function AuthModal({ onClose, onAuth }) {
-  const [mode, setMode] = useState('login')
-  const [form, setForm] = useState({ name: '', email: '', password: '' })
-  const [error, setError] = useState('')
-  const [isLoading, setIsLoading] = useState(false)
-
-  const isRegister = mode === 'register'
-
-  function updateField(event) {
-    setForm({ ...form, [event.target.name]: event.target.value })
-  }
-
-  async function handleSubmit(event) {
-    event.preventDefault()
-    setError('')
-    setIsLoading(true)
-
-    try {
-      const payload = isRegister
-        ? form
-        : { email: form.email, password: form.password }
-
-      const data = await apiFetch(`/auth/${mode}`, {
-        method: 'POST',
-        body: JSON.stringify(payload),
+import { useEffect, useRef, useState } from 'react'
+import { Link, useNavigate, useLocation } from 'react-router-dom'
+import { LogOut, Shield, UserRound } from 'lucide-react'
+import { Dialog, Brand } from './Common'
+import { useCine } from '../context'
+import { api } from '../api/client'
+const titles = {
+  login: 'Welcome back',
+  register: 'Create an account',
+  resend: 'Verify your email',
+  forgot: 'Forgot password?',
+  reset: 'Choose a new password',
+  verify: 'Confirm your email',
+}
+const submitText = {
+  login: 'Sign in',
+  register: 'Create account',
+  resend: 'Resend verification',
+  forgot: 'Send reset link',
+  reset: 'Update password',
+  verify: 'Verify email',
+}
+function GoogleButton({ clientId, onResult }) {
+  const wrapper = useRef(null)
+  const callback = useRef(onResult)
+  useEffect(() => {
+    callback.current = onResult
+  })
+  useEffect(() => {
+    if (!clientId) return
+    const node = wrapper.current
+    function render() {
+      if (!node.isConnected) return
+      window.google.accounts.id.initialize({
+        client_id: clientId,
+        callback: (event) => callback.current(event.credential),
       })
-
-      setToken(data.token)
-      onAuth(data.user)
-      onClose()
-    } catch (err) {
-      setError(err.message)
+      window.google.accounts.id.renderButton(node, {
+        theme: 'filled_black',
+        size: 'large',
+        width: Math.min(node.clientWidth, 350),
+      })
+    }
+    if (window.google?.accounts?.id) {
+      render()
+      return
+    }
+    let script = document.querySelector('#gsi')
+    if (!script) {
+      script = document.createElement('script')
+      script.src = 'https://accounts.google.com/gsi/client'
+      script.id = 'gsi'
+      document.head.appendChild(script)
+    }
+    script.addEventListener('load', render)
+    return () => script.removeEventListener('load', render)
+  }, [clientId])
+  return clientId ? <div ref={wrapper} className="google" /> : null
+}
+function Form({ initial, onClose }) {
+  const { signedIn, googleClientId } = useCine()
+  const [mode, setMode] = useState(initial)
+  const [busy, setBusy] = useState(false)
+  const [message, setMessage] = useState('')
+  const [error, setError] = useState('')
+  const { hash } = useLocation()
+  const signing = mode === 'login' || mode === 'register'
+  const switchMode = (m) => {
+    setMode(m)
+    setError('')
+    setMessage('')
+  }
+  async function send(type, body) {
+    setBusy(true)
+    setError('')
+    setMessage('')
+    try {
+      const result = await api('/auth/' + type, 'POST', body)
+      if (result.user) {
+        signedIn(result.user)
+        onClose()
+      } else {
+        setMessage(result.message)
+        setMode('login')
+      }
+    } catch (e) {
+      setError(e.message)
     } finally {
-      setIsLoading(false)
+      setBusy(false)
     }
   }
-
+  function submit(e) {
+    e.preventDefault()
+    const body = Object.fromEntries(new FormData(e.currentTarget))
+    if (['reset', 'verify'].includes(mode)) body.token = hash.slice(1)
+    send(mode, body)
+  }
   return (
-    <div className="fixed inset-0 z-50 grid place-items-center bg-black/80 p-4 backdrop-blur">
-      <section className="glass-panel w-full max-w-md rounded-[2rem] p-6">
-        <div className="mb-5 flex items-center justify-between">
-          <div>
-            <p className="text-sm font-bold text-amber-300">CineFlow Account</p>
-            <h2 className="text-2xl font-black">{isRegister ? 'Create account' : 'Welcome back'}</h2>
-          </div>
-          <button className="grid h-10 w-10 place-items-center rounded-full bg-white text-black" onClick={onClose}>
-            <FaXmark />
-          </button>
-        </div>
-
-        <form className="grid gap-3" onSubmit={handleSubmit}>
-          {isRegister && (
+    <div className="auth-form">
+      <Brand />
+      <h2>{titles[mode]}</h2>
+      <form key={mode} className="stack" onSubmit={submit}>
+        {mode === 'register' && (
+          <label>
+            Name
+            <input name="name" autoComplete="name" maxLength="60" required />
+          </label>
+        )}
+        {!['verify', 'reset'].includes(mode) && (
+          <label>
+            Email address
+            <input name="email" type="email" autoComplete="email" required />
+          </label>
+        )}
+        {(signing || mode === 'reset') && (
+          <label>
+            Password
             <input
-              className="rounded-2xl border border-white/15 bg-white/10 px-4 py-3 outline-none"
-              name="name"
-              placeholder="Name"
-              value={form.name}
-              onChange={updateField}
+              name="password"
+              type="password"
+              autoComplete={mode === 'login' ? 'current-password' : 'new-password'}
+              minLength={mode === 'login' ? 1 : 8}
+              placeholder={mode === 'login' ? '' : 'At least 8 characters'}
+              required
             />
-          )}
-          <input
-            className="rounded-2xl border border-white/15 bg-white/10 px-4 py-3 outline-none"
-            name="email"
-            type="email"
-            placeholder="Email"
-            value={form.email}
-            onChange={updateField}
-          />
-          <input
-            className="rounded-2xl border border-white/15 bg-white/10 px-4 py-3 outline-none"
-            name="password"
-            type="password"
-            placeholder="Password"
-            value={form.password}
-            onChange={updateField}
-          />
-
-          {error && <p className="rounded-2xl bg-red-500/20 px-4 py-3 text-sm font-bold text-red-100">{error}</p>}
-
-          <button className="mt-2 flex items-center justify-center gap-2 rounded-full bg-amber-400 px-5 py-3 font-black text-black" disabled={isLoading}>
-            {isLoading ? 'Working...' : isRegister ? 'Register' : 'Login'}
-            <FaArrowRight />
-          </button>
-        </form>
-
-        <button
-          className="mt-5 w-full text-sm font-bold text-white/70"
-          onClick={() => setMode(isRegister ? 'login' : 'register')}
-        >
-          {isRegister ? 'Already have an account? Login' : 'Need an account? Register'}
+          </label>
+        )}
+        {error && (
+          <p className="error" role="alert">
+            {error}
+          </p>
+        )}
+        {message && (
+          <p role="status" className="success">
+            {message}
+          </p>
+        )}
+        <button className="btn primary" disabled={busy}>
+          {busy ? 'Please wait…' : submitText[mode]}
         </button>
-
-        <p className="mt-4 rounded-2xl bg-white/10 p-3 text-xs font-bold text-white/60">
-          Admin seed login: admin@cineflow.dev / Admin@12345
-        </p>
-      </section>
+      </form>
+      {signing && (
+        <GoogleButton
+          clientId={googleClientId}
+          onResult={(credential) => send('google', { credential })}
+        />
+      )}
+      <div className="auth-links">
+        {mode === 'login' && (
+          <>
+            <button onClick={() => switchMode('forgot')}>Forgot password?</button>
+            <button onClick={() => switchMode('resend')}>Resend verification</button>
+          </>
+        )}
+        <button onClick={() => switchMode(mode === 'login' ? 'register' : 'login')}>
+          {mode === 'login' ? 'Create an account' : 'Back to sign in'}
+        </button>
+      </div>
     </div>
   )
 }
-
-export default AuthModal
+export function LinkPage({ mode }) {
+  const navigate = useNavigate()
+  const { pathname } = useLocation()
+  return (
+    <div className="page">
+      <Form
+        key={mode}
+        initial={mode}
+        onClose={() => {
+          if (!pathname.startsWith('/admin')) navigate('/', { replace: true })
+        }}
+      />
+    </div>
+  )
+}
+export default function AuthModal({ mode, onClose }) {
+  return (
+    <Dialog title={titles[mode]} onClose={onClose}>
+      <Form initial={mode} onClose={onClose} />
+    </Dialog>
+  )
+}
+export function Account() {
+  const { user, logout, signedIn, toast } = useCine()
+  if (!user) return <LinkPage mode="login" />
+  async function save(e) {
+    e.preventDefault()
+    try {
+      const result = await api('/users/me', 'PATCH', { name: e.currentTarget.elements.name.value })
+      signedIn(result.user)
+      toast('Profile updated')
+    } catch (e) {
+      toast(e.message)
+    }
+  }
+  return (
+    <div className="page">
+      <div className="auth-form stack">
+        <UserRound />
+        <h2>Account</h2>
+        <p>{user.email}</p>
+        <form className="stack" onSubmit={save}>
+          <label>
+            Display name
+            <input name="name" maxLength={60} required defaultValue={user.name} />
+          </label>
+          <button className="btn secondary">Save changes</button>
+        </form>
+        {user.role === 'admin' && (
+          <Link className="btn primary" to="/admin">
+            <Shield size={18} />
+            Admin console
+          </Link>
+        )}
+        <button className="btn secondary" onClick={() => logout(false)}>
+          <LogOut size={17} />
+          Sign out
+        </button>
+        <button className="link" onClick={() => logout(true)}>
+          Sign out everywhere
+        </button>
+      </div>
+    </div>
+  )
+}

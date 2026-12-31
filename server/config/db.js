@@ -1,7 +1,6 @@
 import mongoose from 'mongoose'
-
+import { config } from './env.js'
 export async function connectDB() {
-  const mongoUri = process.env.MONGO_URI || 'mongodb://127.0.0.1:27017/cineflow'
-  await mongoose.connect(mongoUri)
-  console.log('MongoDB connected')
+  await mongoose.connect(config.mongo, { serverSelectionTimeoutMS: 5000 })
+  await Promise.all(Object.values(mongoose.models).map((m) => m.init()))
 }

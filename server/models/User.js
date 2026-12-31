@@ -1,53 +1,32 @@
-import bcrypt from 'bcryptjs'
 import mongoose from 'mongoose'
-
-const userSchema = new mongoose.Schema(
+import bcrypt from 'bcryptjs'
+const schema = new mongoose.Schema(
   {
-    name: {
-      type: String,
-      required: true,
-      trim: true,
-    },
-    email: {
-      type: String,
-      required: true,
-      unique: true,
-      lowercase: true,
-      trim: true,
-    },
-    password: {
-      type: String,
-      required: true,
-      minlength: 6,
-    },
-    role: {
-      type: String,
-      enum: ['user', 'admin'],
-      default: 'user',
-    },
-    watchlist: [
-      {
-        type: mongoose.Schema.Types.ObjectId,
-        ref: 'Movie',
-      },
-    ],
+    name: { type: String, required: true, trim: true },
+    email: { type: String, lowercase: true, unique: true, trim: true, required: true },
+    password: { type: String, select: false },
+    googleId: { type: String, unique: true, sparse: true, select: false },
+    role: { type: String, enum: ['user', 'admin'], default: 'user' },
+    verified: { type: Boolean, default: false },
+    suspended: { type: Boolean, default: false },
+    authVersion: { type: Number, default: 0 },
+    lastLogin: Date,
+    watchlist: [{ type: mongoose.Schema.Types.ObjectId, ref: 'Movie' }],
+    verifyHash: { type: String, select: false },
+    verifyUntil: Date,
+    resetHash: { type: String, select: false },
+    resetUntil: Date,
   },
-  { timestamps: true }
+  { timestamps: true },
 )
-
-userSchema.pre('save', async function hashPassword(next) {
-  if (!this.isModified('password')) {
-    return next()
-  }
-
-  this.password = await bcrypt.hash(this.password, 10)
-  next()
+schema.pre('save', async function () {
+  if (this.isModified('password') && this.password) this.password = await bcrypt.hash(this.password, 12)
 })
-
-userSchema.methods.matchPassword = function matchPassword(password) {
-  return bcrypt.compare(password, this.password)
+schema.methods.matchPassword = function (password) {
+  return this.password && bcrypt.compare(password, this.password)
 }
-
-const User = mongoose.model('User', userSchema)
-
-export default User
+export default mongoose.model('User', schema)
+export function profile(user) {
+  const { id, name, email, role, verified, suspended, createdAt, lastLogin } = user
+  return { id, name, email, role, verified, suspended, createdAt, lastLogin }
+}
