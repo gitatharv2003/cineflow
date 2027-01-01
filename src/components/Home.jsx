@@ -16,10 +16,10 @@ import { Art, Rating, Save, Card, Loader, Empty } from './Common'
 import { useData } from '../api/client'
 import { languages } from '../data/movies'
 function Hero({ items }) {
-  const [idx, setIndex] = useState(0)
+  const [idx, setIndex] = useState(null)
   const [paused, setPaused] = useState(() => matchMedia('(prefers-reduced-motion: reduce)').matches)
   const { watch, modal } = useCine()
-  const i = idx % items.length
+  const i = (idx ?? 0) % items.length
   const dotStart = Math.max(0, Math.min(i - 2, items.length - 5))
   const movie = items[i]
   const manual = (index) => {
@@ -29,12 +29,12 @@ function Hero({ items }) {
   useEffect(() => {
     if (paused || modal || items.length < 2) return
     const timer = setInterval(() => {
-      if (!document.hidden) setIndex((prev) => (prev + 1) % items.length)
+      if (!document.hidden) setIndex((prev) => ((prev ?? 0) + 1) % items.length)
     }, 14000)
     return () => clearInterval(timer)
   }, [paused, modal, items.length])
   return (
-    <section className="hero" aria-label="Featured movies">
+    <section className={idx === null ? 'hero' : 'hero cycling'} aria-label="Featured movies">
       <div
         key={movie.id}
         className={
@@ -126,8 +126,11 @@ function Shelf({ row }) {
   const [scroll, setScroll] = useState([false, false])
   useEffect(() => {
     const el = track.current
-    const measure = () =>
-      setScroll([el.scrollLeft > 3, el.scrollWidth - el.scrollLeft - el.clientWidth > 3])
+    const measure = () => {
+      const left = el.scrollLeft > 3
+      const right = el.scrollWidth - el.scrollLeft - el.clientWidth > 3
+      setScroll((prev) => (prev[0] === left && prev[1] === right ? prev : [left, right]))
+    }
     const observer = new ResizeObserver(measure)
     observer.observe(el)
     el.addEventListener('scroll', measure)

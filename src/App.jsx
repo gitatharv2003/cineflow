@@ -1,4 +1,4 @@
-import { lazy, Suspense, useState, useEffect, useCallback, useRef } from 'react'
+import { lazy, Suspense, useState, useEffect, useLayoutEffect, useCallback, useRef } from 'react'
 import { BrowserRouter, Routes, Route, Link, useNavigate, useLocation } from 'react-router-dom'
 import { api, isDemo } from './api/client'
 import { useBrowserSession } from './useBrowserSession'
@@ -110,7 +110,8 @@ function CineFlow() {
   const [auth, setAuth] = useState('')
   const [movie, setMovie] = useState(null)
   const [message, setMessage] = useState('')
-  const { pathname } = useLocation()
+  const { pathname, key } = useLocation()
+  const previousPath = useRef(null)
   const timer = useRef(0)
   const toast = useCallback((text) => {
     setMessage(text)
@@ -119,9 +120,18 @@ function CineFlow() {
   }, [])
   const session = useSession(toast, setAuth)
   const { user } = session
-  useEffect(() => {
-    window.scrollTo(0, 0)
-  }, [pathname])
+  useLayoutEffect(() => {
+    if (previousPath.current !== pathname) {
+      // Start the new page at the top before its first frame is painted.
+      window.scrollTo(0, 0)
+    } else if (pathname === '/') {
+      window.scrollTo({
+        top: 0,
+        behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth',
+      })
+    }
+    previousPath.current = pathname
+  }, [pathname, key])
   const admin = !isDemo && (pathname === '/admin' || pathname.startsWith('/admin/'))
   const context = {
     ...session,

@@ -20,9 +20,40 @@ nav {
   align-items: center;
   font-weight: 650;
 }
+.tab-nav {
+  --nav-inset: 4px;
+  --magnification: 0.14;
+  padding: var(--nav-inset);
+}
+.tab-lens {
+  position: absolute;
+  pointer-events: none;
+  inset-block: var(--nav-inset);
+  left: 0;
+  transform-origin: left center;
+  border-radius: inherit;
+  will-change: transform;
+}
+.tab-nav a {
+  position: relative;
+}
+.tab-nav a:focus-visible {
+  outline-offset: 1px;
+}
+.tab-label {
+  display: flex;
+  flex-direction: inherit;
+  align-items: center;
+  gap: inherit;
+  pointer-events: none;
+  text-shadow: 0 1px 6px #09071d80;
+}
+.tab-nav .active .tab-label {
+  transform: scale(calc(1 + var(--magnification)));
+}
 .desktop-nav {
+  position: relative;
   gap: 2px;
-  padding: 4px;
   border-radius: 40px;
   background: var(--sheen), var(--veil);
 }
@@ -100,6 +131,9 @@ footer .brand img {
   width: 26px;
   height: 26px;
 }
+.page > :is(h1, .shelf-head, .filters) {
+  animation: tab-enter 320ms cubic-bezier(0.22, 1, 0.36, 1);
+}
 .hero {
   /* Keep the carousel controls and the first shelf still as descriptions change. */
   height: clamp(580px, min(45vw, 76vh), 820px);
@@ -118,9 +152,11 @@ footer .brand img {
   z-index: -1;
 }
 .scene {
-  animation: fade 0.7s ease-out;
   overflow: hidden;
   background: var(--bg);
+}
+.cycling .scene {
+  animation: fade 0.7s ease-out;
 }
 .hero:after {
   content: '';
@@ -162,6 +198,8 @@ footer .brand img {
   position: relative;
   min-width: 0;
   width: min(53%, 810px);
+}
+.hero-copy > :is(h1, .meta, p) {
   animation: rise 0.55s ease-out;
 }
 .eyebrow {
@@ -272,7 +310,7 @@ footer .brand img {
 }
 .hero .secondary,
 .hero .save {
-  background: linear-gradient(135deg, #ffffff36, #ffffff12 66%, #ffffff1c), var(--glass);
+  background: var(--lens), var(--glass);
 }
 .hero .save {
   height: 50px;
@@ -332,9 +370,9 @@ footer .brand img {
   color: white;
   border-radius: 50%;
 }
-.dots .pause:hover,
-.slide-nav .icon:hover {
-  background: #ffffff1f;
+.dots .pause:is(:hover, :focus-visible),
+.slide-nav .icon:is(:hover, :focus-visible) {
+  background: var(--lens);
 }
 .slide-nav {
   gap: 3px;
@@ -368,6 +406,8 @@ footer .brand img {
 .shelf {
   margin: 14px 0 42px;
   min-width: 0;
+  content-visibility: auto;
+  contain-intrinsic-height: auto 360px;
 }
 .shelf-head {
   display: flex;
@@ -811,6 +851,12 @@ dialog h2 {
   background: black;
   width: 100%;
   aspect-ratio: 16/9;
+}
+@keyframes tab-enter {
+  from {
+    opacity: 0.35;
+    transform: translateY(6px);
+  }
 }
 @keyframes rise {
   from {

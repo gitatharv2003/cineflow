@@ -25,6 +25,7 @@ export function Art({ movie, wide = false, eager = false, className = '' }) {
       src={src}
       className={className}
       alt=""
+      decoding="async"
       loading={eager ? 'eager' : 'lazy'}
       onError={() => setFailed(src)}
     />

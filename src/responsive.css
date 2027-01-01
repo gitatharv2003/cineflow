@@ -206,6 +206,8 @@
     display: none;
   }
   .bottom-nav {
+    --nav-inset: 5px;
+    --magnification: 0.11;
     display: flex;
     justify-content: space-around;
     gap: 0;
@@ -216,7 +218,6 @@
     right: 0;
     margin: auto;
     width: min(94vw, 470px);
-    padding: 5px;
     border-radius: 38px;
     background: var(--sheen), var(--veil);
     box-shadow:
@@ -234,6 +235,12 @@
     letter-spacing: -0.02em;
     color: #ecedf6;
     border-radius: 30px;
+  }
+  .bottom-nav svg {
+    transition: color 0.25s;
+  }
+  .bottom-nav:has(a:nth-of-type(5)) .tab-lens {
+    border-radius: 22px;
   }
   .bottom-nav a.active svg {
     color: #ffb8d2;
@@ -502,6 +509,9 @@
   }
 }
 @media (max-width: 365px) {
+  .bottom-nav {
+    --magnification: 0.07;
+  }
   .hero .btn {
     padding: 0 11px;
     font-size: 12px;

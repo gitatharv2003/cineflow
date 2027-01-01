@@ -1,6 +1,6 @@
 import { Link, NavLink, useNavigate, useLocation } from 'react-router-dom'
 import { House, Compass, Bookmark, History, Search, UserRound, Shield, X } from 'lucide-react'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { Brand } from './Common'
 import { useCine } from '../context'
 import { isDemo } from '../api/client'
@@ -10,6 +10,84 @@ const links = [
   ['/watchlist', 'Watchlist', Bookmark],
   ['/history', 'History', History],
 ]
+const mobileLinks = isDemo ? links : [...links, ['/account', 'Account', UserRound]]
+
+const glide = { duration: 460, easing: 'cubic-bezier(0.28, 0.32, 0.2, 1)' }
+const center = (box) => box.left + box.width / 2
+
+// Sample the magnification once per slide so only transforms change during playback.
+function zoomFrames(distance, travel, width, zoom) {
+  const steps = 32
+  return Array.from({ length: steps + 1 }, (_, step) => {
+    const offset = (distance - travel * (step / steps)) / width
+    const focus = Math.max(0, 1 - 1.6 * offset * offset)
+    return `scale(${1 + zoom * focus * focus})`
+  })
+}
+
+function Navigation({ className, items }) {
+  const ref = useRef(null)
+  const animations = useRef([])
+  const { pathname } = useLocation()
+  useLayoutEffect(() => {
+    const nav = ref.current
+    const lens = nav.querySelector('.tab-lens')
+    const tabs = Array.from(nav.querySelectorAll('a'))
+    const active = nav.querySelector('a.active')
+    // Capture the visible position before interrupting a previous slide.
+    const start = lens.getBoundingClientRect()
+    for (const animation of animations.current) animation.cancel()
+    animations.current = []
+    lens.hidden = !active
+    if (!active) return
+
+    const position = (animate = false) => {
+      const bounds = nav.getBoundingClientRect()
+      if (!bounds.width) return
+      const boxes = tabs.map((link) => link.getBoundingClientRect())
+      const target = boxes[tabs.indexOf(active)]
+      const baseWidth = bounds.width / tabs.length
+      const origin = bounds.left + nav.clientLeft
+      const zoom = Number(getComputedStyle(nav).getPropertyValue('--magnification'))
+      const transform = (box) =>
+        `translate3d(${box.left - origin}px, 0, 0) scaleX(${box.width / baseWidth})`
+      lens.style.width = baseWidth + 'px'
+      lens.style.transform = transform(target)
+      if (!animate || !start.width || matchMedia('(prefers-reduced-motion: reduce)').matches) return
+
+      const travel = center(target) - center(start)
+      const slide = lens.animate({ transform: [transform(start), transform(target)] }, glide)
+      animations.current.push(slide)
+      tabs.forEach((link, index) => {
+        const distance = center(boxes[index]) - center(start)
+        const frames = zoomFrames(distance, travel, baseWidth, zoom)
+        if (frames.every((frame) => frame === 'scale(1)')) return
+        const label = link.querySelector('.tab-label')
+        animations.current.push(label.animate({ transform: frames }, glide))
+      })
+    }
+    position(true)
+    // Fonts and responsive icon changes can shift the links before the active one.
+    const observer = new ResizeObserver(() => position())
+    for (const link of tabs) observer.observe(link)
+    return () => observer.disconnect()
+  }, [pathname])
+
+  return (
+    <nav ref={ref} className={'tab-nav ' + className}>
+      <span className="tab-lens" aria-hidden="true" />
+      {items.map(([to, text, Icon]) => (
+        <NavLink key={to} to={to}>
+          <span className="tab-label">
+            <Icon size={20} />
+            {text}
+          </span>
+        </NavLink>
+      ))}
+    </nav>
+  )
+}
+
 export default function AppShell({ children }) {
   const { user, auth, offline } = useCine()
   const [open, setOpen] = useState(false)
@@ -26,17 +104,11 @@ export default function AppShell({ children }) {
     setOpen(false)
     e.target.reset()
   }
-  const nav = links.map(([to, text, Icon]) => (
-    <NavLink key={to} to={to}>
-      <Icon size={20} />
-      {text}
-    </NavLink>
-  ))
   return (
     <>
       <header className={'bar ' + (pathname === '/' ? 'overlay' : '')}>
         <Brand />
-        <nav className="desktop-nav">{nav}</nav>
+        <Navigation className="desktop-nav" items={links} />
         <div className="actions">
           <form
             className={'quick-search ' + (open ? 'expanded' : '')}
@@ -107,15 +179,7 @@ export default function AppShell({ children }) {
         <span>Movie discovery for India</span>
         <Link to="/credits">Credits</Link>
       </footer>
-      <nav className="bottom-nav">
-        {nav}
-        {!isDemo && (
-          <NavLink to="/account">
-            <UserRound size={20} />
-            Account
-          </NavLink>
-        )}
-      </nav>
+      <Navigation className="bottom-nav" items={mobileLinks} />
     </>
   )
 }
