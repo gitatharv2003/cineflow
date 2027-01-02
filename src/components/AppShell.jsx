@@ -15,6 +15,32 @@ const mobileLinks = isDemo ? links : [...links, ['/account', 'Account', UserRoun
 const glide = { duration: 460, easing: 'cubic-bezier(0.28, 0.32, 0.2, 1)' }
 const center = (box) => box.left + box.width / 2
 
+// Fixed controls use the layout viewport, which can extend below the visible screen.
+function useMobileViewport() {
+  useLayoutEffect(() => {
+    const viewport = window.visualViewport
+    if (!viewport) return
+    const root = document.documentElement
+    function update() {
+      const { width, height, offsetLeft, offsetTop } = viewport
+      const bottom = Math.max(0, root.clientHeight - offsetTop - height)
+      root.style.setProperty('--viewport-bottom', bottom + 'px')
+      root.style.setProperty('--viewport-width', width + 'px')
+      root.style.setProperty('--viewport-center', offsetLeft + width / 2 + 'px')
+    }
+    update()
+    viewport.addEventListener('resize', update)
+    viewport.addEventListener('scroll', update)
+    return () => {
+      viewport.removeEventListener('resize', update)
+      viewport.removeEventListener('scroll', update)
+      root.style.removeProperty('--viewport-bottom')
+      root.style.removeProperty('--viewport-width')
+      root.style.removeProperty('--viewport-center')
+    }
+  }, [])
+}
+
 // Sample the magnification once per slide so only transforms change during playback.
 function zoomFrames(distance, travel, width, zoom) {
   const steps = 32
@@ -89,6 +115,7 @@ function Navigation({ className, items }) {
 }
 
 export default function AppShell({ children }) {
+  useMobileViewport()
   const { user, auth, offline } = useCine()
   const [open, setOpen] = useState(false)
   const input = useRef(null)
